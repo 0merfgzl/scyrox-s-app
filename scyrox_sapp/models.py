@@ -101,8 +101,10 @@ MODELS: dict[tuple[int, int], ModelInfo] = {
     (62, 17): _v3955("V6s", "white"),
     (62, 18): _v3955("V6s", "blue"),
     (62, 19): _v3955("V6s", "black"),
-    # Pembe: sitedeki görselde V6 kasası, DPI düzeni V6s'inki (3955).
-    (62, 5): _v3955("V6s", "pink", max_debounce=15),
+    # Pembeler sitede ayrı bir grupta (en fazla 15 ms debounce). Hangisinin hangisi
+    # olduğu sitenin ürün görsellerinden (img/devices/mouse/3E05.png, 3E06.png):
+    # 5'te V8s kasası, 6'da V6s kasası.
+    (62, 5): _v3955("V8s", "pink", max_debounce=15),
     (62, 6): _v3955("V6s", "pink", max_debounce=15),
     # Farklı kasalı, desenli bir seri (sitede adı yok); üç renk aynı model.
     (62, 7): _v3955("(patterned series)", "black_pattern"),
