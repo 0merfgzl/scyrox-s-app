@@ -5,6 +5,7 @@ açık mı, okuma sürerken cihaz çıkarılırsa ne olur. Servisin iş parçac�
 Qt sinyalleri gerçektir.
 """
 
+import copy
 import threading
 import time
 import unittest
@@ -20,7 +21,9 @@ app = QApplication.instance()   # tests/__init__.py oluşturur
 
 
 class Hardware:
-    def __init__(self, path, mid=17, online=True, pid=0xF517):
+    def __init__(self, path, mid=17, online=True, pid=0xF517, typ=5):
+        self.typ = typ            # dongle tipi: 5 kablosuz 8K, 3 kablolu 8K
+        self.level = d.Battery(85, False, 4046)
         self.ref = d.DeviceRef(path, pid, "fake")
         self.mid = mid
         self.online = online
@@ -48,7 +51,7 @@ class FakeDevice:
 
     def handshake(self):
         self._io()
-        self.identity = d.Identity(62, self.hw.mid, 5, lookup(62, self.hw.mid))
+        self.identity = d.Identity(62, self.hw.mid, self.hw.typ, lookup(62, self.hw.mid))
         return self.identity
 
     def is_online(self):
@@ -59,7 +62,7 @@ class FakeDevice:
         self._io()
         if not self.hw.online:
             raise d.MouseOffline(d.offline_msg())
-        return d.Battery(85, False, 4046)
+        return self.hw.level
 
     def read_config(self):
         if self.hw.gate is not None:
@@ -87,12 +90,16 @@ def wait_until(pred, timeout=3.0):
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.world = {}
+        self.store = {}                         # gerçek ayar dosyasına yazılmasın
         FakeDevice.world = self.world
         patches = [
             mock.patch.object(d, "discover",
                               lambda: [h.ref for h in self.world.values() if h.present]),
             mock.patch.object(d, "ScyroxDevice", FakeDevice),
             mock.patch.object(s.prefs, "color_override", lambda cid, mid: None),
+            mock.patch.object(s.prefs, "charge_state", lambda key: copy.deepcopy(self.store.get(key, {}))),
+            mock.patch.object(s.prefs, "set_charge_state", self.store.__setitem__),
+            mock.patch.object(s, "UNPLUG_RETRY_MS", (10, 20, 30, 40)),
         ]
         for p in patches:
             p.start()
@@ -201,6 +208,56 @@ class ServiceTests(unittest.TestCase):
         wired.present = False
         self.scan()                             # kablo çıktı: dongle'a dön
         self.assertIs(self.svc.dev.hw, dongle)
+
+    def test_cable_charge_is_recorded_when_unplugged(self):
+        dongle = self.plug("dongle")
+        dongle.level = d.Battery(30, False, 3670)
+        self.scan()
+        self.svc.query_battery()
+        self.assertTrue(wait_until(lambda: len(self.batteries) == 1))
+        self.assertIsNone(self.svc.last_charge())
+
+        dongle.online = False                   # kablo takıldı: fare kabloya geçti
+        wired = self.plug("wired", pid=0xF515, typ=3)
+        wired.level = d.Battery(35, True, 4000)
+        self.scan()
+        self.assertTrue(wait_until(lambda: len(self.batteries) == 2))
+        packets = wired.packets
+        wait_until(lambda: False, 0.2)
+        self.assertEqual(wired.packets, packets)        # şarj sürerken sorgu yok
+
+        wired.present = False                   # kablo çıktı; fare hemen cevap vermiyor
+        dongle.level = d.Battery(100, False, 4200)
+        before = time.time()
+        self.scan()
+        wait_until(lambda: False, 0.03)
+        dongle.online = True
+        self.assertTrue(wait_until(lambda: self.svc.last_charge() is not None))
+        c = self.svc.last_charge()
+        self.assertEqual((c.percent, c.approx), (100, False))
+        self.assertAlmostEqual(c.time, before, delta=2)
+        self.assertEqual(self.batteries[-1].percent, 100)
+
+    def test_gives_up_measuring_if_mouse_stays_off_after_unplug(self):
+        dongle = self.plug("dongle", online=False)
+        wired = self.plug("wired", pid=0xF515, typ=3)
+        self.scan()
+        self.settle()
+        wired.present = False
+        self.scan()
+        wait_until(lambda: False, 0.5)
+        self.assertFalse(self.svc._retry_timer.isActive())
+        packets = dongle.packets
+        wait_until(lambda: False, 0.2)
+        self.assertEqual(dongle.packets, packets)       # denemeler bitti, boştayken sessiz
+        self.assertFalse(any(isinstance(b, str) for b in self.batteries))    # kullanıcıya hata yok
+
+    def test_cable_wins_while_dongle_still_thinks_mouse_is_on(self):
+        self.plug("dongle")
+        self.scan()
+        wired = self.plug("wired", pid=0xF515, typ=3)
+        self.scan()
+        self.assertIs(self.svc.dev.hw, wired)
 
     def test_result_from_removed_device_is_ignored(self):
         old = self.plug("v6s")

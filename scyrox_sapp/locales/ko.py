@@ -116,4 +116,6 @@ STRINGS = {
     'Could not download the update': '업데이트를 다운로드할 수 없습니다',
     'Up to date ({v})': '최신 버전({v})',
     'Version {v} is available. Install now?': '{v} 버전을 사용할 수 있습니다. 지금 설치할까요?',
+    'Last charge: {when}, {p}%': '마지막 충전: {when}, {p}%',
+    'The app did not see when charging ended, so this is approximate.': '충전이 끝난 시점을 확인하지 못해 대략적인 정보입니다.',
 }

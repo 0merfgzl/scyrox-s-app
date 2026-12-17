@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Callable, Optional
 
-from PyQt6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QDateTime, QEvent, QLocale, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QGroupBox,
                              QHBoxLayout, QLabel, QMenu, QMessageBox, QProgressBar, QPushButton,
@@ -25,6 +25,7 @@ from . import i18n
 from . import prefs
 from . import protocol as p
 from . import style
+from .charge import Charge
 from .i18n import tr
 from .icons import battery_glyph, chevron_icon, menu_icon, model_icon, refresh_icon
 from .models import LOD_OPTIONS, SLEEP_OPTIONS, color_label, colors_for, sleep_label
@@ -58,6 +59,15 @@ FLAGS = (("motion", p.Addr.MOTION_SYNC, "Motion Sync"),
 def battery_text(b: d.Battery) -> str:
     text = tr("Battery {p}%  ({v} V)", p=b.percent, v=f"{b.millivolts / 1000:.2f}")
     return text + (tr("  · charging") if b.charging else "")
+
+
+def charge_text(c: Charge) -> str:
+    """"Son şarj: 10.12.2026 15:38, %100". Tarih biçimi Windows'un bölge ayarından.
+    Saati bilinmiyorsa yalnızca tarih, başında "~" ile."""
+    when = QDateTime.fromSecsSinceEpoch(int(c.time))
+    short, loc = QLocale.FormatType.ShortFormat, QLocale.system()
+    shown = "~" + loc.toString(when.date(), short) if c.approx else loc.toString(when, short)
+    return tr("Last charge: {when}, {p}%", when=shown, p=c.percent)
 
 
 class NoteGroupBox(QGroupBox):
@@ -366,8 +376,12 @@ class SettingsWindow(QWidget):
         batt_row = QHBoxLayout()
         self.batt_icon = QLabel()
         self.batt_lbl = QLabel()
+        self.charge_lbl = QLabel()
+        self.charge_lbl.setStyleSheet("color: gray;")
         batt_row.addWidget(self.batt_icon)
         batt_row.addWidget(self.batt_lbl)
+        batt_row.addSpacing(8)
+        batt_row.addWidget(self.charge_lbl)
         batt_row.addStretch(1)
         info.addLayout(title_row)
         info.addWidget(self.sub_lbl)
@@ -784,6 +798,7 @@ class SettingsWindow(QWidget):
         self._shown_dev = self.svc.dev
         self.color_menu.menuAction().setEnabled(ident is not None and ident.model.known)
         self.rate_box.set_note(tr("up to {hz} Hz", hz=ident.max_rate) if ident else "")
+        self._show_charge(charging=self.svc.battery is not None and self.svc.battery.charging)
         if ident is None:
             self.title_lbl.setText(tr("No device found"))
             self.sub_lbl.setText(tr("Plug in the Scyrox dongle or the wired mouse."))
@@ -874,6 +889,16 @@ class SettingsWindow(QWidget):
         else:
             self.batt_lbl.setText(tr("Battery: -"))
             self.batt_icon.clear()
+        self._show_charge(charging=isinstance(b, d.Battery) and b.charging)
+
+    def _show_charge(self, charging: bool = False) -> None:
+        """Son şarj (soluk). Şarj sürerken gizli: pil yazısı zaten "şarjda" diyor."""
+        c = None if charging else self.svc.last_charge()
+        self.charge_lbl.setVisible(c is not None)
+        if c is not None:
+            self.charge_lbl.setText(charge_text(c))
+            self.charge_lbl.setToolTip(tr("The app did not see when charging ended, so this is approximate.")
+                                       if c.approx else "")
 
     def _set_battery_icon(self, percent: Optional[int]) -> None:
         dpr = self.devicePixelRatioF()

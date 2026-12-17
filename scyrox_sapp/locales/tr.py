@@ -116,4 +116,6 @@ STRINGS = {
     'Could not download the update': 'Güncelleme indirilemedi',
     'Up to date ({v})': 'Güncel ({v})',
     'Version {v} is available. Install now?': '{v} sürümü çıktı. Şimdi kurulsun mu?',
+    'Last charge: {when}, {p}%': 'Son şarj: {when}, %{p}',
+    'The app did not see when charging ended, so this is approximate.': 'Uygulama şarjın bittiği anı görmedi, bu bilgi yaklaşıktır.',
 }

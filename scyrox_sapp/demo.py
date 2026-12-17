@@ -36,6 +36,9 @@ class DemoService(QObject):
     def detected_color(self):
         return self.identity.model.color
 
+    def last_charge(self):
+        return None
+
     def set_color(self, _color) -> None:
         pass
 

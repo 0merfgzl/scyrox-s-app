@@ -116,4 +116,6 @@ STRINGS = {
     'Could not download the update': '无法下载更新',
     'Up to date ({v})': '已是最新（{v}）',
     'Version {v} is available. Install now?': '版本 {v} 已发布。现在安装吗？',
+    'Last charge: {when}, {p}%': '上次充电：{when}，{p}%',
+    'The app did not see when charging ended, so this is approximate.': '应用未检测到充电结束的时间，因此该信息为近似值。',
 }

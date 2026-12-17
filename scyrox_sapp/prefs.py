@@ -1,8 +1,9 @@
 """Kullanıcı tercihleri (%APPDATA%\\ScyroxSApp\\settings.json).
 
-Tutulanlar: elle seçilen fare rengi, arayüz dili, hoş geldin ekranının
-gösterilip gösterilmediği. Dongle seri numarası vermediği için renk anahtarı,
-cihazın bildirdiği model kimliğidir (cid:mid).
+Tutulanlar: elle seçilen fare rengi, son şarj bilgisi (charge.py), arayüz
+dili, hoş geldin ekranının gösterilip gösterilmediği, güncelleme denetimi.
+Dongle seri numarası vermediği için fareye ait kayıtların anahtarı, cihazın
+bildirdiği model kimliğidir (cid:mid).
 """
 
 from __future__ import annotations
@@ -45,6 +46,16 @@ def set_color_override(cid: int, mid: int, color: Optional[str]) -> None:
         colors.pop(f"{cid}:{mid}", None)
     else:
         colors[f"{cid}:{mid}"] = color
+    _save(data)
+
+
+def charge_state(key: str) -> dict:
+    return _load().get("charge", {}).get(key, {})
+
+
+def set_charge_state(key: str, state: dict) -> None:
+    data = _load()
+    data.setdefault("charge", {})[key] = state
     _save(data)
 
 

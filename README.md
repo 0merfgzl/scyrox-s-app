@@ -15,7 +15,7 @@ The app isn't code-signed, so Windows may show a "Windows protected your PC" war
 ## Features
 
 - Detects your mouse model and color automatically.
-- **Battery (left click):** shows the battery level on the tray icon, colored from red to green. This is the level the mouse itself reports, in 5% steps.
+- **Battery (left click):** shows the battery level on the tray icon, colored from red to green. This is the level the mouse itself reports, in 5% steps. The settings window also shows when it was last charged.
 - **Quick settings (right click):** quick access to polling rate, DPI, LOD, sleep time, Motion Sync, angle snapping and ripple control.
 - **All settings:** every setting in one window: DPI stages, sensor options, debounce, factory reset and more. Changes are written to the mouse only when you press Apply.
 - Uses no resources while idle.
@@ -69,7 +69,7 @@ Uygulama dijital olarak imzalı olmadığı için Windows "Windows bilgisayarın
 ## Özellikler
 
 - Farenin modelini ve rengini kendisi algılar.
-- **Pil (sol tık):** pil seviyesi tepsi ikonunda görünür, rengi kırmızıdan yeşile değişir. Bu, farenin kendi bildirdiği seviyedir ve %5'lik adımlarla gelir.
+- **Pil (sol tık):** pil seviyesi tepsi ikonunda görünür, rengi kırmızıdan yeşile değişir. Bu, farenin kendi bildirdiği seviyedir ve %5'lik adımlarla gelir. Ayarlar penceresinde son şarj zamanı da yazar.
 - **Hızlı ayarlar (sağ tık):** polling rate, DPI, LOD, uyku süresi, Motion Sync, angle snapping ve ripple control ayarlarına hızlı erişim.
 - **Tüm ayarlar:** DPI kademeleri, sensör seçenekleri, debounce, fabrika ayarlarına dönüş ve daha fazlası tek pencerede. Değişiklikler sen Uygula'ya basınca fareye yazılır.
 - Boştayken hiç kaynak kullanmaz.

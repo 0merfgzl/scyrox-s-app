@@ -3,13 +3,14 @@
 import unittest
 from unittest import mock
 
-from PyQt6.QtCore import QObject, Qt, pyqtSignal
+from PyQt6.QtCore import QDate, QDateTime, QLocale, QObject, QTime, Qt, pyqtSignal
 from PyQt6.QtWidgets import QMessageBox
 
 from scyrox_sapp import device as d
 from scyrox_sapp import protocol as p
 from scyrox_sapp.models import lookup, with_color
 from scyrox_sapp import app as A
+from scyrox_sapp.charge import Charge
 from scyrox_sapp.window import SettingsWindow
 
 
@@ -34,7 +35,11 @@ class FakeService(QObject):
         self.dev = mock.Mock(ref=d.DeviceRef(b"x", 0xF517, "Scyrox Turbo 8k dongle"))
         self.config = config()
         self.battery = None
+        self.charge = None
         self.applied = []
+
+    def last_charge(self):
+        return self.charge
 
     def detected_color(self):
         return "white"
@@ -139,6 +144,28 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(self.w.confirm_close())
         self.assertFalse(self.w.close())           # kapanmaz, tepside kalır
         self.assertFalse(self.w.isVisible())
+
+    def test_last_charge_beside_battery(self):
+        self.assertTrue(self.w.charge_lbl.isHidden())                # henüz kayıt yok
+        when = QDateTime(QDate(2026, 12, 10), QTime(15, 38))
+        self.svc.charge = Charge(when.toSecsSinceEpoch(), 100, False)
+        self.w._on_battery(d.Battery(30, False, 3670))
+        self.assertFalse(self.w.charge_lbl.isHidden())
+        shown = QLocale.system().toString(when, QLocale.FormatType.ShortFormat)
+        self.assertEqual(self.w.charge_lbl.text(), f"Son şarj: {shown}, %100")
+        self.assertEqual(self.w.charge_lbl.toolTip(), "")
+        self.w._on_battery("Fare uykuda")                             # ölçülemese de bilgi kalır
+        self.assertFalse(self.w.charge_lbl.isHidden())
+        self.w._on_battery(d.Battery(60, True, 4000))                 # şarj sürüyor: gizli
+        self.assertTrue(self.w.charge_lbl.isHidden())
+
+    def test_approximate_charge_shows_only_the_date(self):
+        when = QDateTime(QDate(2026, 12, 10), QTime(15, 38))
+        self.svc.charge = Charge(when.toSecsSinceEpoch(), 95, True)
+        self.w._on_battery(d.Battery(95, False, 4100))
+        day = QLocale.system().toString(when.date(), QLocale.FormatType.ShortFormat)
+        self.assertEqual(self.w.charge_lbl.text(), f"Son şarj: ~{day}, %95")
+        self.assertIn("yaklaşık", self.w.charge_lbl.toolTip())
 
     def test_status_does_not_move_the_layout(self):
         self.w.show()

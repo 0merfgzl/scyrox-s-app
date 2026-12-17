@@ -6,7 +6,9 @@ yok); sonuçlar Qt sinyaliyle arayüz iş parçacığına geri döner.
 Boştayken hiçbir şey yapılmaz: zamanlayıcı yok, fareye paket gitmez. Fareyle
 yalnızca kullanıcı bir şey yaptığında konuşulur (pil için tıklama, menü veya
 pencere açma, ayar değiştirme) ve bir dongle takıldığında modelini öğrenmek
-için bir kez el sıkışılır. Takma / çıkarma Windows bildirimiyle gelir.
+için bir kez el sıkışılır. Takma / çıkarma Windows bildirimiyle gelir. Şarj
+kablosu takılınca bir kez, çıkarılınca cevap gelene kadar en çok birkaç kez
+pil ölçülür (son şarj bilgisi, bkz. charge.py).
 """
 
 from __future__ import annotations
@@ -18,12 +20,20 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 
 from . import device as d
 from . import prefs
+from .charge import Charge, ChargeLog
 from .i18n import tr
 from .models import lookup, with_color
 
 FALLBACK_SCAN_MS = 2000   # yalnızca Windows bildirimi kullanılamıyorsa
 
+# Kablo çıkınca fare kablosuza geçip cevap verene kadar ölçüm denemeleri (ms)
+UNPLUG_RETRY_MS = (1500, 3000, 10_000, 30_000)
+
 UNCHANGED = object()
+
+
+def charge_key(ident: d.Identity) -> str:
+    return f"{ident.cid}:{ident.mid}"
 
 
 def error_kind(e: Exception) -> str:
@@ -60,6 +70,11 @@ class DeviceService(QObject):
 
         self.battery: Optional[d.Battery] = None
         self._battery_busy = False
+        self.charges = ChargeLog()
+        self._retries: list[int] = []
+        self._retry_timer = QTimer(self)
+        self._retry_timer.setSingleShot(True)
+        self._retry_timer.timeout.connect(self._measure_quietly)
 
     # ---- iş kuyruğu -----------------------------------------------------
 
@@ -108,6 +123,7 @@ class DeviceService(QObject):
     def stop(self) -> None:
         self._stopped = True
         self._timer.stop()
+        self._retry_timer.stop()
         if self.dev is not None:
             self._pool.submit(self.dev.close)
         # Kuyruktaki işler iptal edilmez: çıkarken "Uygula" denmişse yazma tamamlansın.
@@ -119,7 +135,8 @@ class DeviceService(QObject):
         Cihaz listesi değişmediyse fareye hiç paket gönderilmez.
 
         Birden fazla cihaz varsa (örn. dongle takılıyken fareye kablo da
-        takıldıysa) faresi açık olan seçilir; eşitlikte mevcut cihaz kalır."""
+        takıldıysa) faresi açık olan seçilir; eşitlikte kablolu olan (kablo
+        yeni takılmış, dongle henüz fark etmemiş olabilir), sonra mevcut cihaz."""
         if self._scanning:
             # Bildirimi kaybetme: süren tarama bu takmayı görmemiş olabilir.
             self._rescan = True
@@ -141,7 +158,7 @@ class DeviceService(QObject):
                     if not reuse:
                         dev.handshake()
                     # Tek cihaz varsa seçim yok; fareye boşuna soru sorma.
-                    key = (dev.is_online() if len(refs) > 1 else True, reuse)
+                    key = (dev.is_online() if len(refs) > 1 else True, dev.identity.wired, reuse)
                 except d.DeviceError:
                     dev.close()
                     continue
@@ -176,6 +193,7 @@ class DeviceService(QObject):
             self._timer.start(FALLBACK_SCAN_MS)
 
     def _set_device(self, dev: Optional[d.ScyroxDevice]) -> None:
+        before = self.identity
         self.dev = dev
         self.identity = dev.identity if dev else None
         if self.identity is not None:
@@ -184,6 +202,7 @@ class DeviceService(QObject):
                 self.identity.model = with_color(self.identity.model, color)
         self.config = None
         self.battery = None
+        self._track_cable(before, self.identity)
         self.device_changed.emit(self.identity)
         self.config_changed.emit(None)
 
@@ -252,14 +271,58 @@ class DeviceService(QObject):
             self._battery_busy = False
             if dev is not self.dev:
                 return  # bu arada cihaz değişti
-            self.battery = b
-            self.battery_changed.emit(b)
+            self._got_battery(b)
 
         def fail(e):
             self._battery_busy = False
             self.battery_changed.emit(str(e))
 
         self._run(dev.battery, ok, fail, busy=False)
+
+    # ---- son şarj -------------------------------------------------------
+
+    def last_charge(self) -> Optional[Charge]:
+        return self.charges.last(charge_key(self.identity)) if self.identity else None
+
+    def _track_cable(self, before: Optional[d.Identity], after: Optional[d.Identity]) -> None:
+        """Şarj kablosu takıldı / çıkarıldı mı (bağlı cihaz değişince çağrılır)."""
+        self._retry_timer.stop()
+        self._retries = []
+        if before is not None and before.wired:
+            self.charges.unplugged(charge_key(before))
+            self._retries = list(UNPLUG_RETRY_MS)
+        if after is not None and after.wired:
+            self.charges.plugged(charge_key(after))
+            self._retries = [0]
+        self._next_measure()
+
+    def _next_measure(self) -> None:
+        if self._retries and self.dev is not None and not self._stopped:
+            self._retry_timer.start(self._retries.pop(0))
+
+    def _measure_quietly(self) -> None:
+        """Kablo olayından sonraki ölçüm; fare cevap vermezse kullanıcıya
+        hata gösterilmez, kalan denemeler bitene kadar yeniden denenir."""
+        dev = self.dev
+        if dev is None:
+            return
+
+        def ok(b):
+            if dev is self.dev:
+                self._retries = []
+                self._got_battery(b)
+
+        def fail(_e):
+            if dev is self.dev:
+                self._next_measure()
+
+        self._run(dev.battery, ok, fail, busy=False)
+
+    def _got_battery(self, b: d.Battery) -> None:
+        self.battery = b
+        if self.identity is not None:
+            self.charges.measured(charge_key(self.identity), b, self.identity.wired)
+        self.battery_changed.emit(b)
 
     # ---- yazma ----------------------------------------------------------
 

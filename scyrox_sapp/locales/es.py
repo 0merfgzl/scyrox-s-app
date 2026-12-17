@@ -116,4 +116,6 @@ STRINGS = {
     'Could not download the update': 'No se pudo descargar la actualización',
     'Up to date ({v})': 'Actualizado ({v})',
     'Version {v} is available. Install now?': 'La versión {v} está disponible. ¿Instalar ahora?',
+    'Last charge: {when}, {p}%': 'Última carga: {when}, {p} %',
+    'The app did not see when charging ended, so this is approximate.': 'La app no vio cuándo terminó la carga; este dato es aproximado.',
 }
